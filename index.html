@@ -79,7 +79,8 @@ function difficulty(x){return '<details class="muted links"><summary>Por que est
 const all=Object.values(bank),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),btn=(t,fn,c='')=>`<button class="${c}" onclick="${fn}">${t}</button>`,pad=n=>String(n).padStart(2,'0'),fmt=s=>Math.floor(s/60)+':'+pad(s%60),day=(d=new Date)=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-'),bar=p=>`<div class=bar><i style="width:${Math.min(100,p)}%"></i></div>`,key='julia.sprint.estudo.v1'
 let state={log:[],goal:40,flags:[],run:null},view='',tick=0,report=null,filters={},last=0
 try{Object.assign(state,JSON.parse(localStorage.getItem(key)||'{}'))}catch{$('msg').textContent='Armazenamento indisponível. Exporte seus resultados antes de sair.'}
-function save(){queueSync();try{localStorage.setItem(key,JSON.stringify(state))}catch{$('msg').textContent='Falha ao salvar neste navegador. Exporte seu histórico.'}}
+function save(){trackDevice();persistLocal();queueSync()}
+function persistLocal(){try{localStorage.setItem(key,JSON.stringify(state))}catch{$('msg').textContent='Falha ao salvar neste navegador. Exporte seu histórico.'}}
 function pause(){if(tick&&state.run){state.run.ms+=Date.now()-tick;tick=0;save()}}
 function leaveTraining(){
  pause()
@@ -411,12 +412,12 @@ function ethicsEnd(){
 }
 
 function home(){leaveTraining();report=null;let a=state.log.filter(x=>x.d===day()&&x.k!=='—'),t=stats(a),r=state.run,days=Math.round((Date.parse('2027-01-10')-Date.parse(day()))/86400000),h=latest()
-if(r?.f.mock&&Date.now()-r.start>=18000000)return deliver(true);show('home',`<section class=hero>${art}<div><span class=eyebrow>OAB 48 &nbsp; / &nbsp; ${days>0?days===1?'Amanhã é a prova':'Faltam '+days+' dias':days===0?'Dia da prova':'Treino livre'}</span><h1>Oi, Júlia!</h1><p>${message(t.hit,a.length,true)}</p>${btn('Começar 10 questões &nbsp; →','quick()','primary')}</div></section>
+if(r?.f.mock&&Date.now()-r.start>=18000000)return deliver(true);show('home',`<section class=hero>${art}<div><span class=eyebrow>OAB 48 &nbsp; / &nbsp; ${days>0?days===1?'Amanhã é a prova':'Faltam '+days+' dias':days===0?'Dia da prova':'Treino livre'}</span><h1>Oi, Júlia!</h1><p>${message(t.hit,a.length,true)}</p>${btn('Começar 10 questões &nbsp; →','quick()','primary')}</div></section>${resumeCard()}
 <div class=stats><div class=stat><small>Questões hoje</small><strong>${a.length} / ${state.goal}</strong>${bar(a.length/state.goal*100)}</div><div class=stat><small>Acertos · mín. 50%</small><strong>${t.p}</strong></div><div class=stat><small>Tempo médio</small><strong>${t.avg}</strong></div></div>
 <div class=between><h2>Seu treino</h2>${btn('Personalizar →','setup()','plain')}</div><div class=tiles>${[['↻','Revisão',mistakes().length+' para revisar','review()'],['◷','Simulado','Prova completa · 5 horas','mock()']].map(([ic,t,s,f])=>btn('<span class=icon>'+ic+'</span><h3>'+t+'</h3><small>'+s+'</small>',f,'tile')).join('')}</div>
 <h2>Por matéria</h2><p class=muted>Questões oficiais já respondidas / disponíveis</p><br><div class=grid>${names.map((m,i)=>{let b=all.filter(x=>x.m===i&&!x.own);return btn(m+' <small>'+b.filter(x=>h[x.id]).length+' / '+b.length+'</small>','setup('+i+')','subject')}).join('')}</div><br><details class=box><summary>Fontes e critérios do treino</summary><p>FGV, caderno branco, 35º a 47º exames. Correção pelo gabarito definitivo da época. Excluímos 17 questões anuladas e oito com transcrição incompleta do 35º exame. A legislação pode ter mudado. Confira o PDF em caso de dúvida de transcrição. Matéria estimada pela posição. Dificuldade estimada por semelhança das opções, prazos, exceções, etapas processuais e combinações de regras. O tamanho não pontua. As 60 autorais e 44 oficiais do 47º exame têm comentários com fontes, sem parecer profissional independente. As demais usam gabarito histórico.</p><p>Acervo anterior para consulta sem pontuação</p>${Object.entries(archive).reverse().map(([n,url])=>'<a target=_blank rel=noopener href="'+url+'">'+n+'º exame</a>').join(' · ')}</details>`)}
 const sel=(id,label,opts,val)=>`<label>${label}<select id="${id}">${opts.map(([v,t])=>'<option value="'+v+'" '+(String(v)===String(val)?'selected':'')+'>'+t+'</option>').join('')}</select></label>`
-function setup(m=-1){leaveTraining();show('setup',`<div class="stack narrow"><h2>Do seu jeito</h2>${reader()}<small>O bloco rápido prioriza matérias com mais erros ou chutes, questões inéditas, revisões e uma autoral.</small>${trainingResume()}<div class="box stack">${sel('mat','Matéria',[[-1,'Todas'],...names.map((x,i)=>[i,x])],m)}${sel('origin','Origem',[[0,'FGV'],[1,'Autorais'],[2,'Misturadas']],0)}${sel('lvl','Dificuldade estimada',[[-1,'Todos os níveis'],...levels.map((x,i)=>[i,x])],-1)}${sel('notes','Correção',[[0,'Todas'],[1,'Somente com comentário e fonte']],0)}${sel('ed','Exame de origem',[[0,'Todos'],...Array.from({length:13},(_,i)=>[47-i,47-i+'º exame'])],0)}${sel('sit','Seleção',[[0,'Priorizar inéditas'],[1,'Apenas inéditas'],[2,'Erros, chutes e dúvidas']],0)}${sel('num','Questões por bloco',[5,10,20,40,80].map(x=>[x,x]),10)}<small id=count></small>${btn('Iniciar treino →','custom()','primary')}</div><div class="box stack">${sel('goal','Meta diária · ajuste ao tempo disponível',[20,30,40,50,60,70,80,100].map(x=>[x,x+' questões']),state.goal)}<small>Comece com 40. Se precisar, faça uma pausa entre os blocos. Encerre o intensivo em 08/01 e reserve o sábado para descansar.</small>${btn('Salvar meta','state.goal=+$(&quot;goal&quot;).value;save();home()')}</div></div>`);document.querySelectorAll('select').forEach(e=>e.onchange=preview);preview()}
+function setup(m=-1){leaveTraining();show('setup',`<div class="stack narrow"><h2>Do seu jeito</h2>${reader()}<small>O bloco rápido prioriza matérias com mais erros ou chutes, questões inéditas, revisões e uma autoral.</small><div id=resumeSlot>${trainingResume()}</div><div class="box stack">${sel('mat','Matéria',[[-1,'Todas'],...names.map((x,i)=>[i,x])],m)}${sel('origin','Origem',[[0,'FGV'],[1,'Autorais'],[2,'Misturadas']],0)}${sel('lvl','Dificuldade estimada',[[-1,'Todos os níveis'],...levels.map((x,i)=>[i,x])],-1)}${sel('notes','Correção',[[0,'Todas'],[1,'Somente com comentário e fonte']],0)}${sel('ed','Exame de origem',[[0,'Todos'],...Array.from({length:13},(_,i)=>[47-i,47-i+'º exame'])],0)}${sel('sit','Seleção',[[0,'Priorizar inéditas'],[1,'Apenas inéditas'],[2,'Erros, chutes e dúvidas']],0)}${sel('num','Questões por bloco',[5,10,20,40,80].map(x=>[x,x]),10)}<small id=count></small>${btn('Iniciar treino →','custom()','primary')}</div><div class="box stack">${sel('goal','Meta diária · ajuste ao tempo disponível',[20,30,40,50,60,70,80,100].map(x=>[x,x+' questões']),state.goal)}<small>Comece com 40. Se precisar, faça uma pausa entre os blocos. Encerre o intensivo em 08/01 e reserve o sábado para descansar.</small>${btn('Salvar meta','state.goal=+$(&quot;goal&quot;).value;save();home()')}</div></div>`);document.querySelectorAll('select').forEach(e=>e.onchange=preview);preview()}
 function preview(){filters=Object.fromEntries(['mat','origin','notes','lvl','ed','sit','num'].map(x=>[x,+$(x).value]));let c=pool(filters).length;$('count').textContent=c?'Disponíveis: '+c+' · Este bloco terá '+Math.min(c,filters.num)+'.':'Sem questões nessa combinação. Ajuste os filtros.'}
 function pool({mat=-1,lvl=-1,ed=0,sit=0,origin=0,notes=0}){let h=latest();return (sit===2?mistakes():all).filter(x=>(mat<0||x.m===mat)&&(origin===2||Number(x.own)===origin)&&(!notes||x.why)&&(lvl<0||x.l===lvl)&&(!ed||x.e===ed)&&(sit!==1||!h[x.id]))}
 function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -479,17 +480,17 @@ document.addEventListener('keydown',e=>{if(view!=='train'||e.repeat||e.ctrlKey||
 
 const cloud={"url":"https://xaeqhjobszmyxqjumrdk.supabase.co","key":"sb_publishable_0cK7TztPN8BVw_qs3x818g_M-0KNf9Z"}
 function progress(){leaveTraining();let full=report||state.log,a=full.filter(v=>v.k!=='—'),t=stats(a),wrong=a.filter(v=>v.k!==bank[v.id].k)
-show('progress',`<div class="narrow stack"><h2>${report?'Acompanhamento · leitura':'Seu progresso'}</h2><small>${report?'Somente leitura · dados do relatório.':'Histórico deste navegador. Repetições também contam.'}</small>
+show('progress',`<div class="narrow stack"><h2>${report?'Acompanhamento · leitura':'Seu progresso'}</h2><small>${report?'Somente leitura · dados do relatório.':'Histórico de treino. Repetições também contam.'}</small>
 <div class=stats><div class=stat><small>Respostas</small><strong>${a.length}</strong></div><div class=stat><small>Acertos</small><strong>${t.p}</strong></div><div class=stat><small>Média</small><strong>${t.avg}</strong></div></div>
 ${full.length>a.length?'<small>As questões em branco contam na nota do simulado. As estatísticas de treino incluem apenas respostas marcadas.</small>':''}${ready(full)}${confidence(full)}${ethicsHistory(a)}${raceHistory(a)}<div class=box><h3>Por dificuldade</h3><br>${levels.map((l,i)=>{let b=a.filter(v=>bank[v.id].l===i&&v.k!=='—'),z=stats(b);return '<div class="between wrap"><b>'+l+'</b><small>'+z.hit+'/'+b.length+' · '+z.p+' · '+z.avg+'</small></div>'+bar(b.length?z.hit/b.length*100:0)}).join('')}<small>Acertos e tempo médio por nível, sem as respostas em branco.</small></div><div class=box><h3>Por matéria</h3><br>${names.map((m,i)=>{let b=a.filter(v=>bank[v.id].m===i),s=stats(b);return !b.length?'':'<div class="between wrap"><b>'+m+'</b><small>'+s.hit+'/'+b.length+' · '+s.p+' · '+s.avg+'</small></div>'+bar(s.hit/b.length*100)}).join('')||'Seu primeiro bloco vai aparecer aqui.'}</div>
 <div class=box><h3>Simulados</h3>${[...new Set(full.filter(x=>Number.isFinite(x.exam)).map(x=>x.exam))].reverse().map(id=>{let b=full.filter(v=>v.exam===id);return "<p>"+bank[b[0].id].e+"º exame · "+stats(b).hit+"/"+b.length+" acertos · "+stats(b).p+" · "+b.filter(x=>x.k==="—").length+" em branco</p>"}).join("")||"<small>Quando entregar uma prova, a nota aparecerá aqui.</small>"}</div><details class=box><summary>Histórico diário</summary>${[...new Set(a.map(x=>x.d))].reverse().map(d=>{let b=a.filter(x=>x.d===d),s=stats(b);return '<p>'+d+' · '+s.hit+'/'+b.length+' · '+s.p+' · '+Math.round(s.sec/60)+' min</p>'}).join('')}</details>
 
-${session?.profile==='admin'?'':`<div class="box stack"><h3>Sincronização</h3>${report?btn('Fechar relatório','report=null;progress()'):`<small>A conta de estudante sincroniza respostas, datas e tempos com o administrador. Simulados entram após a entrega.</small>${session?btn('Sincronizar agora','sendPending()'):btn('Entrar para compartilhar','loginScreen()','primary')}${btn('Exportar relatório','download()')}`}<label>Abrir relatório para leitura<input type=file accept=".json" onchange="readFile(this)"></label></div>`}
+${session?.profile==='admin'?'':`<div class="box stack"><h3>Sincronização</h3>${report?btn('Fechar relatório','report=null;progress()'):`<small>Treinos, dúvidas e metas acompanham sua conta. Antes de trocar de aparelho, aguarde a confirmação de sincronização. O administrador recebe as respostas dos simulados após a entrega.</small>${session?btn('Sincronizar agora','sendPending()'):btn('Entrar para compartilhar','loginScreen()','primary')}${btn('Exportar relatório','download()')}`}<label>Abrir relatório para leitura<input type=file accept=".json" onchange="readFile(this)"></label></div>`}
 ${report?'':'<details class="box"><summary>Gerenciar dados locais</summary><div class=stack><p>Esta ação apaga respostas, metas, recordes e sessões deste site neste navegador. Para confirmar, digite ZERAR.</p><input id="resetWord" placeholder="ZERAR" autocomplete="off" aria-label="Digite ZERAR"><button onclick="resetLocal()">Apagar dados locais</button></div></details>'}<h3>Respostas · ${wrong.length} erros</h3><div class=row>${btn('Só erros','historyRows(true)')}${btn('Todas','historyRows(false)')}</div><div class=stack id=history></div></div>`);historyRows(true)}
 function resetLocal(){
  if(report||$('resetWord')?.value!=='ZERAR')return
  try{localStorage.removeItem(key)}catch{$('msg').textContent='Não foi possível apagar os dados.';return}
- tick=0;state={log:[],goal:40,flags:[],run:null};filters={};last=0;setReading();home()
+ tick=0;session=null;keepSession();checked.clear();logRev=-1;state={log:[],goal:40,flags:[],run:null};initDevice();filters={};last=0;setReading();home()
 }
 function historyRows(w,offset=0){lastFilter=w;
  let a=(report||state.log).filter(v=>v.k!=='—'&&(!w||v.k!==bank[v.id].k)).reverse()
@@ -505,7 +506,7 @@ async function readFile(el){try{openReport(JSON.parse(await el.files[0].text()))
 let session=null,lastFilter=true
 function loginScreen(change=false,warning=''){
  pause()
- show('login',`<div class="narrow stack"><section class="box stack"><h2>${change?'Crie sua senha':'Entrar'}</h2><small>${change?'Confirme sua senha inicial e escolha uma nova com pelo menos 10 caracteres.':'No primeiro acesso, use a senha inicial do seu arquivo individual. Ao entrar como estudante, todo o histórico deste navegador e as próximas respostas serão compartilhados automaticamente com o administrador.'}</small><form class=stack onsubmit="login(event,${change})"><label>E-mail<input id=email type=email autocomplete=username required></label><label>${change?'Senha inicial':'Senha'}<input id=password type=password required autocomplete=current-password></label>${change?'<label>Nova senha<input minlength=10 maxlength=72 id=newpass type=password required autocomplete=new-password></label><label>Repita a nova senha<input required id=repeat type=password autocomplete=new-password></label>':''}<label style="display:flex;align-items:center;gap:10px"><input id=remember type=checkbox checked style="margin:0;width:18px;height:18px;flex:none">Manter minha conta de estudante conectada neste navegador</label><small>Desmarque se o aparelho for compartilhado.</small><small id=warn role=alert>${warning}</small><button class=primary id=submit>${change?'Salvar senha e entrar':'Entrar'}</button></form>${btn('Treinar sem conta','home()','plain')}</section></div>`)
+ show('login',`<div class="narrow stack"><section class="box stack"><h2>${change?'Crie sua senha':'Entrar'}</h2><small>${change?'Confirme sua senha inicial e escolha uma nova com pelo menos 10 caracteres.':'No primeiro acesso, use a senha inicial do seu arquivo individual. Ao entrar como estudante, seus treinos serão sincronizados entre aparelhos. O administrador verá seu histórico de respostas.'}</small><form class=stack onsubmit="login(event,${change})"><label>E-mail<input id=email type=email autocomplete=username required></label><label>${change?'Senha inicial':'Senha'}<input id=password type=password required autocomplete=current-password></label>${change?'<label>Nova senha<input minlength=10 maxlength=72 id=newpass type=password required autocomplete=new-password></label><label>Repita a nova senha<input required id=repeat type=password autocomplete=new-password></label>':''}<label style="display:flex;align-items:center;gap:10px"><input id=remember type=checkbox checked style="margin:0;width:18px;height:18px;flex:none">Manter minha conta de estudante conectada neste navegador</label><small>Desmarque se o aparelho for compartilhado.</small><small id=warn role=alert>${warning}</small><button class=primary id=submit>${change?'Salvar senha e entrar':'Entrar'}</button></form>${btn('Treinar sem conta','home()','plain')}</section></div>`)
 }
 async function login(e,change){
  e.preventDefault()
@@ -564,11 +565,11 @@ function setStatus(s){
  for(let el of document.querySelectorAll('[data-sync]'))el.textContent=s
 }
 function logout(){
- session=null;keepSession();report=null;checked.clear();revision=-1;clearTimeout(waiting);setStatus('');loginScreen()
+ session=null;keepSession();report=null;checked.clear();logRev=-1;revision=-1;clearTimeout(waiting);setStatus('');loginScreen()
 }
 function expired(u){
  if(session!==u)return
- session=null;keepSession();checked.clear();revision=-1;clearTimeout(waiting)
+ session=null;keepSession();checked.clear();logRev=-1;revision=-1;clearTimeout(waiting)
  if(u.profile==='admin'){report=null;loginScreen(false,'Sessão expirada. Entre novamente.')}
  else{setStatus('Entre novamente para sincronizar.');$('msg').textContent='Respostas salvas neste navegador. Entre novamente para sincronizar.';if(view!=='train')$('nav').lastElementChild.outerHTML=btn('Entrar','loginScreen()')}
 }
@@ -601,31 +602,138 @@ async function cloudRequest(u,path,body){
 }
 const answerKey=v=>v.id+'@'+v.at
 function pendingAnswers(){return state.log.filter(v=>checked.get(answerKey(v))!==!!v.discarded)}
+const canResume=r=>r&&!r.f.race&&!r.f.ethics&&!r.f.battle
+let lastState={},logRev=-1,again=false
+function snapshot(){
+ const parts={goal:state.goal,ethics:state.ethicsMark||null}
+ for(const id of state.flags)parts['flag:'+id]=true
+ for(const r of pausedList().filter(canResume))parts['run:'+r.start]=r
+ return parts
+}
+function initDevice(){
+ const d=state.device??={version:0,bases:{},dirty:{},times:{}}
+ lastState={}
+ for(const [k,v] of Object.entries(snapshot())){
+ lastState[k]=JSON.stringify(v)
+ if(!d.bases[k]&&v!==null&&!(k==='goal'&&v===40))d.dirty[k]=true
+ }
+}
+function trackDevice(){
+ if(!state.device)initDevice()
+ const d=state.device,now=snapshot(),next={}
+ for(let k of Object.keys(now))next[k]=JSON.stringify(now[k])
+ for(let k of new Set([...Object.keys(lastState),...Object.keys(next)])){
+ if(next[k]!==lastState[k]){
+ d.dirty[k]=true
+ if(k.startsWith('run:'))d.times[k]=Date.now()
+ }
+ }
+ lastState=next
+}
+function resumeCard(){
+ let r=pausedList().filter(canResume).sort((a,b)=>(state.device?.times['run:'+b.start]||b.start)-(state.device?.times['run:'+a.start]||a.start))[0]
+ if(!r)return ''
+ let label=r.f.mock?'simulado '+r.f.ed+'º':r.f.authorChallenge?'autorais':'treino'
+ return '<div style="margin-top:12px">'+btn('Retomar '+label+' · questão '+(r.i+1)+' de '+r.ids.length+' →','resumeByStart('+r.start+')','wide')+'</div>'
+}
+function resumeByStart(start){
+ let ix=pausedList().findIndex(r=>r.start===start&&canResume(r))
+ if(ix!==-1)resumeOther(ix)
+ else home()
+}
+function validRun(r,k){
+ return r&&r.f&&canResume(r)&&Number.isSafeInteger(r.start)&&k==='run:'+r.start&&Array.isArray(r.ids)&&r.ids.length<=all.length&&r.ids.every(id=>Object.hasOwn(bank,id))&&Number.isInteger(r.i)&&r.i>=0&&r.i<r.ids.length&&Array.isArray(r.done)&&r.done.every(v=>Object.hasOwn(bank,v.id))&&r.ans&&Object.values(r.ans).every(k=>letters.includes(k))&&Number.isFinite(r.ms)&&(!r.f.mock||Number.isInteger(r.f.ed))
+}
+function applyStudy(data,sent){
+ const d=state.device
+ let redraw=false,active=false
+ if(Array.isArray(data.log)){
+ const local=new Map(state.log.map(v=>[answerKey(v),v]))
+ for(let v of data.log){
+ if(!v||!Object.hasOwn(bank,v.id)||![...letters,'—'].includes(v.k)||!Number.isSafeInteger(v.at)||!/^\d{4}-\d\d-\d\d$/.test(v.d)||!Number.isFinite(v.s))continue
+ const id=answerKey(v),old=local.get(id)
+ checked.set(id,!!v.discarded)
+ if(!old){local.set(id,v);redraw=true}
+ else if(v.discarded&&!old.discarded){old.discarded=true;redraw=true}
+ }
+ state.log=Array.from(local.values()).sort((a,b)=>a.at-b.at)
+ }
+ logRev=data.revision
+ for(let [k,entry] of Object.entries(data.updates)){
+ let val=entry.data
+ d.bases[k]=entry.version
+ if(d.dirty[k]&&(!sent[k]||sent[k].raw!==(lastState[k]??'null')))continue
+ delete d.dirty[k]
+ if(k.startsWith('run:'))d.times[k]=entry.time
+ if(sent[k]&&sent[k].base<entry.version&&sameValue(sent[k].data,val))continue
+ if(k==='goal'&&Number.isInteger(val)&&val>0&&val<=100)state.goal=val
+ else if(k==='ethics'&&(!val||Number.isSafeInteger(val.start)&&Number.isInteger(val.n)&&Array.isArray(val.done)&&val.done.every(v=>Object.hasOwn(bank,v.id))))state.ethicsMark=val
+ else if(k.startsWith('flag:')&&Object.hasOwn(bank,k.slice(5))){
+ const id=k.slice(5);state.flags=state.flags.filter(x=>x!==id);if(val)state.flags.push(id)
+ }else if(k.startsWith('run:')&&(val===null||validRun(val,k))){
+ if(state.run&&'run:'+state.run.start===k){
+ tick=0;state.run=val;active=view==='train'
+ }else{
+ let list=pausedList().filter(r=>r!==state.run&&'run:'+r.start!==k)
+ if(val)list.push(val)
+ stash(list)
+ }
+ }else continue
+ redraw=true
+ }
+ d.version=data.version
+ initDevice()
+ persistLocal()
+ if(active){if(state.run)train();else home()}
+ else if(redraw){
+ if(view==='home')home()
+ else if(view==='progress'&&!report)progress()
+ else if(view==='challenges'&&document.querySelector('.hub'))challenges()
+ else if(view==='setup'&&$('resumeSlot'))$('resumeSlot').innerHTML=trainingResume()
+ }
+}
+function sameValue(a,b){
+ if(a===b)return true
+ if(!a||!b||typeof a!=='object'||typeof b!=='object')return false
+ const keys=Object.keys(a)
+ return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&sameValue(a[k],b[k]))
+}
 function queueSync(delay=150){
- if(session?.profile!=='aluna'||running===session)return
+ if(session?.profile!=='aluna')return
+ if(running===session){again=true;return}
  clearTimeout(waiting)
- if(!state.log.length){setStatus('Sincronização automática ativa');return}
- if(!pendingAnswers().length)return
- setStatus(navigator.onLine?'Sincronizando…':'Sem conexão · envio pendente')
+ if(delay&&Object.keys(state.device.dirty).length===0&&!pendingAnswers().length)return
+ if(Object.keys(state.device.dirty).length||pendingAnswers().length)setStatus(navigator.onLine?'Sincronizando…':'Sem conexão · envio pendente')
  waiting=setTimeout(sendPending,delay)
 }
 async function sendPending(){
- let u=session
- if(!u||u.profile!=='aluna'||running===u)return
+ const u=session
+ if(!u||u.profile!=='aluna')return
+ if(running===u){again=true;return}
  running=u
  try{
- while(session===u){
- let batch=pendingAnswers().slice(0,100).map(v=>({...v}))
- if(!batch.length)break
- await cloudRequest(u,'rpc/sync_answers',{answers:batch})
- if(session!==u)return
- for(let v of batch)checked.set(answerKey(v),!!v.discarded)
+ do{
+ again=false
+ const d=state.device,changes={},sent={}
+ for(let k of Object.keys(d.dirty)){
+ const raw=lastState[k]??'null'
+ changes[k]={base:d.bases[k]||0,data:JSON.parse(raw)}
+ sent[k]={...changes[k],raw}
  }
+ const answers=pendingAnswers().slice(0,200).map(v=>({...v}))
+ const data=await cloudRequest(u,'rpc/study_sync',{changes,answers,since_version:d.version,since_log:logRev})
+ if(session!==u||state.device!==d)return
+ for(let v of answers)checked.set(answerKey(v),!!v.discarded)
+ applyStudy(data,sent)
+ }while(session===u&&(again||pendingAnswers().length||Object.keys(state.device.dirty).length))
  if(session===u){retry=0;setStatus('✓ Progresso sincronizado')}
  }catch{
- if(session===u){setStatus('Envio pendente · nova tentativa automática');clearTimeout(waiting);waiting=setTimeout(sendPending,Math.min(60000,3000*2**retry++))}
+ if(session===u){setStatus('Sincronização pendente · nova tentativa automática');clearTimeout(waiting);waiting=setTimeout(sendPending,Math.min(60000,3000*2**retry++))}
  }finally{if(running===u)running=null}
 }
+setInterval(()=>{if(!document.hidden&&session?.profile==='aluna'&&!running)queueSync(0)},15000)
+initDevice()
+
 async function adminPanel(force=true){
  const u=session
  if(u?.profile!=='admin'||adminBusy===u)return
@@ -662,7 +770,7 @@ function restoreLogin(){
 
 function accountNav(){
  if(session&&view!=='admin')$('app').querySelector('footer')?.insertAdjacentHTML('afterbegin','<small data-sync style="display:block">'+esc(syncLabel)+'</small>')
- if(session&&view==='progress')$('app').querySelector('h2')?.insertAdjacentHTML('afterend','<small data-sync>'+esc(syncLabel)+'</small>')
+ if(session&&['home','progress'].includes(view))$('app').querySelector(view==='home'?'.hero':'h2')?.insertAdjacentHTML('afterend','<small data-sync style="display:block;margin-top:8px">'+esc(syncLabel)+'</small>')
  
  let admin=session?.profile==='admin'
  if(admin)$('nav').innerHTML=btn('Atualizar','adminPanel()')+btn('Sair','logout()')
