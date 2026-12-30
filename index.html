@@ -79,7 +79,7 @@ function difficulty(x){return '<details class="muted links"><summary>Por que est
 const all=Object.values(bank),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),btn=(t,fn,c='')=>`<button class="${c}" onclick="${fn}">${t}</button>`,pad=n=>String(n).padStart(2,'0'),fmt=s=>Math.floor(s/60)+':'+pad(s%60),day=(d=new Date)=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-'),bar=p=>`<div class=bar><i style="width:${Math.min(100,p)}%"></i></div>`,key='julia.sprint.estudo.v1'
 let state={log:[],goal:40,flags:[],run:null},view='',tick=0,report=null,filters={},last=0
 try{Object.assign(state,JSON.parse(localStorage.getItem(key)||'{}'))}catch{$('msg').textContent='Armazenamento indisponível. Exporte seus resultados antes de sair.'}
-function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{$('msg').textContent='Falha ao salvar neste navegador. Exporte seu histórico.'}}
+function save(){queueSync();try{localStorage.setItem(key,JSON.stringify(state))}catch{$('msg').textContent='Falha ao salvar neste navegador. Exporte seu histórico.'}}
 function pause(){if(tick&&state.run){state.run.ms+=Date.now()-tick;tick=0;save()}}
 function leaveTraining(){
  pause()
@@ -484,14 +484,14 @@ show('progress',`<div class="narrow stack"><h2>${report?'Acompanhamento · leitu
 ${full.length>a.length?'<small>As questões em branco contam na nota do simulado. As estatísticas de treino incluem apenas respostas marcadas.</small>':''}${ready(full)}${confidence(full)}${ethicsHistory(a)}${raceHistory(a)}<div class=box><h3>Por dificuldade</h3><br>${levels.map((l,i)=>{let b=a.filter(v=>bank[v.id].l===i&&v.k!=='—'),z=stats(b);return '<div class="between wrap"><b>'+l+'</b><small>'+z.hit+'/'+b.length+' · '+z.p+' · '+z.avg+'</small></div>'+bar(b.length?z.hit/b.length*100:0)}).join('')}<small>Acertos e tempo médio por nível, sem as respostas em branco.</small></div><div class=box><h3>Por matéria</h3><br>${names.map((m,i)=>{let b=a.filter(v=>bank[v.id].m===i),s=stats(b);return !b.length?'':'<div class="between wrap"><b>'+m+'</b><small>'+s.hit+'/'+b.length+' · '+s.p+' · '+s.avg+'</small></div>'+bar(s.hit/b.length*100)}).join('')||'Seu primeiro bloco vai aparecer aqui.'}</div>
 <div class=box><h3>Simulados</h3>${[...new Set(full.filter(x=>Number.isFinite(x.exam)).map(x=>x.exam))].reverse().map(id=>{let b=full.filter(v=>v.exam===id);return "<p>"+bank[b[0].id].e+"º exame · "+stats(b).hit+"/"+b.length+" acertos · "+stats(b).p+" · "+b.filter(x=>x.k==="—").length+" em branco</p>"}).join("")||"<small>Quando entregar uma prova, a nota aparecerá aqui.</small>"}</div><details class=box><summary>Histórico diário</summary>${[...new Set(a.map(x=>x.d))].reverse().map(d=>{let b=a.filter(x=>x.d===d),s=stats(b);return '<p>'+d+' · '+s.hit+'/'+b.length+' · '+s.p+' · '+Math.round(s.sec/60)+' min</p>'}).join('')}</details>
 
-${session?.profile==='admin'?'':`<div class="box stack"><h3>Compartilhar progresso</h3>${report?btn('Fechar relatório','report=null;progress()'):`<small>O envio substitui o relatório anterior. Inclui datas, tempos, questões e respostas deste navegador.</small>${session?btn('Enviar meu progresso','sync(true).catch(()=>alert(\'Falha ao enviar. Confira a conexão.\'))','primary'):btn('Entrar para compartilhar','loginScreen()','primary')}${btn('Exportar relatório','download()')}`}<label>Abrir relatório para leitura<input type=file accept=".json" onchange="readFile(this)"></label></div>`}
+${session?.profile==='admin'?'':`<div class="box stack"><h3>Sincronização</h3>${report?btn('Fechar relatório','report=null;progress()'):`<small>A conta de estudante sincroniza respostas, datas e tempos com o administrador. Simulados entram após a entrega.</small>${session?btn('Sincronizar agora','sendPending()'):btn('Entrar para compartilhar','loginScreen()','primary')}${btn('Exportar relatório','download()')}`}<label>Abrir relatório para leitura<input type=file accept=".json" onchange="readFile(this)"></label></div>`}
 ${report?'':'<details class="box"><summary>Gerenciar dados locais</summary><div class=stack><p>Esta ação apaga respostas, metas, recordes e sessões deste site neste navegador. Para confirmar, digite ZERAR.</p><input id="resetWord" placeholder="ZERAR" autocomplete="off" aria-label="Digite ZERAR"><button onclick="resetLocal()">Apagar dados locais</button></div></details>'}<h3>Respostas · ${wrong.length} erros</h3><div class=row>${btn('Só erros','historyRows(true)')}${btn('Todas','historyRows(false)')}</div><div class=stack id=history></div></div>`);historyRows(true)}
 function resetLocal(){
  if(report||$('resetWord')?.value!=='ZERAR')return
  try{localStorage.removeItem(key)}catch{$('msg').textContent='Não foi possível apagar os dados.';return}
  tick=0;state={log:[],goal:40,flags:[],run:null};filters={};last=0;setReading();home()
 }
-function historyRows(w,offset=0){
+function historyRows(w,offset=0){lastFilter=w;
  let a=(report||state.log).filter(v=>v.k!=='—'&&(!w||v.k!==bank[v.id].k)).reverse()
  let h=$('history')
  if(!offset)h.innerHTML=''
@@ -502,10 +502,10 @@ function historyRows(w,offset=0){
 function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state.log)],{type:'application/json'}));a.download='OAB-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 function openReport(a){if(!Array.isArray(a)||!a.every(x=>x&&typeof x.id==='string'&&Object.hasOwn(bank,x.id)&&[...letters,'—'].includes(x.k)&&typeof x.d==='string'&&/^\d{4}-\d\d-\d\d$/.test(x.d)&&Number.isFinite(x.s)&&x.s>=0))throw Error();report=a;progress()}
 async function readFile(el){try{openReport(JSON.parse(await el.files[0].text()))}catch{alert('Relatório inválido. Escolha um JSON exportado pelo treino.')}}
-let session=null
+let session=null,lastFilter=true
 function loginScreen(change=false,warning=''){
  pause()
- show('login',`<div class="narrow stack"><section class="box stack"><h2>${change?'Crie sua senha':'Entrar'}</h2><small>${change?'Confirme sua senha inicial e escolha uma nova com pelo menos 10 caracteres.':'No primeiro acesso, use a senha inicial do seu arquivo individual. O perfil é definido pela conta.'}</small><form class=stack onsubmit="login(event,${change})"><label>E-mail<input id=email type=email autocomplete=username required></label><label>${change?'Senha inicial':'Senha'}<input id=password type=password required autocomplete=current-password></label>${change?'<label>Nova senha<input minlength=10 maxlength=72 id=newpass type=password required autocomplete=new-password></label><label>Repita a nova senha<input required id=repeat type=password autocomplete=new-password></label>':''}<small id=warn role=alert>${warning}</small><button class=primary id=submit>${change?'Salvar senha e entrar':'Entrar'}</button></form>${btn('Treinar sem conta','home()','plain')}</section></div>`)
+ show('login',`<div class="narrow stack"><section class="box stack"><h2>${change?'Crie sua senha':'Entrar'}</h2><small>${change?'Confirme sua senha inicial e escolha uma nova com pelo menos 10 caracteres.':'No primeiro acesso, use a senha inicial do seu arquivo individual. Ao entrar como estudante, todo o histórico deste navegador e as próximas respostas serão compartilhados automaticamente com o administrador.'}</small><form class=stack onsubmit="login(event,${change})"><label>E-mail<input id=email type=email autocomplete=username required></label><label>${change?'Senha inicial':'Senha'}<input id=password type=password required autocomplete=current-password></label>${change?'<label>Nova senha<input minlength=10 maxlength=72 id=newpass type=password required autocomplete=new-password></label><label>Repita a nova senha<input required id=repeat type=password autocomplete=new-password></label>':''}<small id=warn role=alert>${warning}</small><button class=primary id=submit>${change?'Salvar senha e entrar':'Entrar'}</button></form>${btn('Treinar sem conta','home()','plain')}</section></div>`)
 }
 async function login(e,change){
  e.preventDefault()
@@ -524,31 +524,103 @@ async function login(e,change){
  if(a.user.app_metadata.pending_role){loginScreen(true);$('email').value=email;$('password').value=password;$('newpass').focus();return}
  let profile=a.user.app_metadata.study_role
  if(!['admin','aluna'].includes(profile)){w.textContent='Conta sem acesso.';return}
- session={profile,token:a.access_token,name:a.user.user_metadata.name};report=null
+ session={profile,token:a.access_token,refresh:a.refresh_token,expires:a.expires_at*1000,name:a.user.user_metadata.name};report=null;keepSession();queueSync(0)
  if(profile==='admin')return adminPanel()
  home()
  }catch{w.textContent='Não foi possível conectar. Tente novamente.'}finally{b.disabled=false}
 }
 
-function logout(){session=null;report=null;loginScreen()}
-async function sync(write){
- let u=session
- if(!u)return loginScreen()
- if(write&&(u.profile!=='aluna'||!state.log.length||!confirm('Enviar todas as respostas deste navegador e substituir o relatório anterior?')))return
- let headers={apikey:cloud.key,Authorization:'Bearer '+u.token,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates'}
- let r=await fetch(cloud.url+'/rest/v1/sprint'+(write?'':'?select=payload'),{headers,method:write?'POST':'GET',body:write?JSON.stringify({id:1,payload:state.log}):undefined})
+const authKey='reta.oab.auth.v1'
+let running=null,waiting=null,checked=new Map(),revision=-1,syncLabel='',retry=0,adminBusy=false
+function keepSession(){
+ try{if(session)sessionStorage.setItem(authKey,JSON.stringify(session));else sessionStorage.removeItem(authKey)}catch{}
+}
+function setStatus(s){
+ syncLabel=s
+ for(let el of document.querySelectorAll('[data-sync]'))el.textContent=s
+}
+function logout(){
+ session=null;keepSession();report=null;checked.clear();revision=-1;clearTimeout(waiting);setStatus('');loginScreen()
+}
+function expired(u){
  if(session!==u)return
- if(r.status===401){session=null;report=null;return loginScreen(false,'Sessão expirada. Entre novamente.')}
- if(!r.ok)throw Error()
- if(write)return alert('Relatório enviado.')
- let list=await r.json()
- if(session===u)openReport(list[0]?.payload||[])
+ session=null;keepSession();checked.clear();revision=-1;clearTimeout(waiting)
+ if(u.profile==='admin'){report=null;loginScreen(false,'Sessão expirada. Entre novamente.')}
+ else{setStatus('Entre novamente para sincronizar.');$('msg').textContent='Respostas salvas neste navegador. Entre novamente para sincronizar.';if(view!=='train')$('nav').lastElementChild.outerHTML=btn('Entrar','loginScreen()')}
 }
-async function adminPanel(){
- show('admin','<div class="narrow stack"><h2>Acompanhamento</h2><p id=loading>Consultando o relatório…</p></div>')
- try{await sync(false)}catch{if($('loading'))$('loading').textContent='Não foi possível consultar. Tente atualizar.'}
+async function cloudRequest(u,path,body){
+ if(session!==u)throw Error()
+ if(Date.now()>u.expires-60000){
+ let r=await fetch(cloud.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:cloud.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:u.refresh}),signal:AbortSignal.timeout(15000)})
+ if(!r.ok){if([400,401,403].includes(r.status))expired(u);throw Error()}
+ let a=await r.json()
+ if(session!==u)throw Error()
+ Object.assign(u,{token:a.access_token,refresh:a.refresh_token,expires:a.expires_at*1000});keepSession()
+ }
+ let r=await fetch(cloud.url+'/rest/v1/'+path,{headers:{apikey:cloud.key,Authorization:'Bearer '+u.token,'Content-Type':'application/json'},method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(15000),keepalive:!!body&&JSON.stringify(body).length<40000})
+ if(r.status===401)expired(u)
+ if(!r.ok||session!==u)throw Error()
+ return r.json()
 }
+const answerKey=v=>v.id+'@'+v.at
+function pendingAnswers(){return state.log.filter(v=>checked.get(answerKey(v))!==!!v.discarded)}
+function queueSync(delay=150){
+ if(session?.profile!=='aluna'||running===session)return
+ clearTimeout(waiting)
+ if(!state.log.length){setStatus('Sincronização automática ativa');return}
+ if(!pendingAnswers().length)return
+ setStatus(navigator.onLine?'Sincronizando…':'Sem conexão · envio pendente')
+ waiting=setTimeout(sendPending,delay)
+}
+async function sendPending(){
+ let u=session
+ if(!u||u.profile!=='aluna'||running===u)return
+ running=u
+ try{
+ while(session===u){
+ let batch=pendingAnswers().slice(0,100).map(v=>({...v}))
+ if(!batch.length)break
+ await cloudRequest(u,'rpc/sync_answers',{answers:batch})
+ if(session!==u)return
+ for(let v of batch)checked.set(answerKey(v),!!v.discarded)
+ }
+ if(session===u){retry=0;setStatus('✓ Progresso sincronizado')}
+ }catch{
+ if(session===u){setStatus('Envio pendente · nova tentativa automática');clearTimeout(waiting);waiting=setTimeout(sendPending,Math.min(60000,3000*2**retry++))}
+ }finally{if(running===u)running=null}
+}
+async function adminPanel(force=true){
+ const u=session
+ if(u?.profile!=='admin'||adminBusy===u)return
+ adminBusy=u
+ if(!report)show('admin','<div class="narrow stack"><h2>Acompanhamento</h2><p data-sync>Consultando o relatório…</p></div>')
+ try{
+ let data=await cloudRequest(u,'sprint?select=revision,payload'+(force||revision<0?'':'&revision=gt.'+revision))
+ if(session!==u)return
+ if(data.length||!report){
+ let scroll=window.scrollY,opened=[...document.querySelectorAll('details')].map(d=>d.open)
+ let filter=lastFilter;openReport(data[0]?.payload||[]);revision=data[0]?.revision??-1
+ if(!force){historyRows(filter);document.querySelectorAll('details').forEach((d,i)=>d.open=!!opened[i]);window.scrollTo(0,scroll)}
+ }
+ setStatus('Atualização automática · '+new Date().toLocaleTimeString('pt-BR'))
+ }catch{if(session===u)setStatus('Sem atualização · nova tentativa automática')}
+ finally{if(adminBusy===u)adminBusy=false}
+}
+function reconnect(){if(session?.profile==='admin')adminPanel(false);else queueSync(0)}
+window.addEventListener('online',reconnect)
+window.addEventListener('pagehide',sendPending)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)sendPending();else reconnect()})
+setInterval(()=>{if(!document.hidden&&session?.profile==='admin')adminPanel(false)},15000)
+function restoreLogin(){
+ try{session=JSON.parse(sessionStorage.getItem(authKey)||'null')}catch{}
+ if(session?.profile==='admin')return adminPanel()
+ home();queueSync(0)
+}
+
 function accountNav(){
+ if(session&&view!=='admin')$('app').querySelector('footer')?.insertAdjacentHTML('afterbegin','<small data-sync style="display:block">'+esc(syncLabel)+'</small>')
+ if(session&&view==='progress')$('app').querySelector('h2')?.insertAdjacentHTML('afterend','<small data-sync>'+esc(syncLabel)+'</small>')
+ 
  let admin=session?.profile==='admin'
  if(admin)$('nav').innerHTML=btn('Atualizar','adminPanel()')+btn('Sair','logout()')
  else if(view!=='train')$('nav').insertAdjacentHTML('beforeend',session?btn('Sair','logout()'):btn('Entrar','loginScreen()'))
@@ -560,6 +632,6 @@ function confidence(log){
  return '<div class="box stack"><h3>Acertos e confiança</h3><p>Chutes marcados · '+g.length+' · Acertos por chute · '+stats(g).hit+' · '+stats(c).p+' de acertos sem chute marcado</p><small>Marque “Estou chutando” antes de responder. Mesmo os acertos marcados voltam para revisão.</small><p>'+p.due.length+' para revisar agora · '+(p.sorted.length-p.due.length)+' agendadas</p>'+(!report&&p.sorted.length?btn('Abrir revisão','review()'):'')+(b?'<b>Batalha dos 40 · recorde de '+exact(b.battleTime)+'</b>':'')+'</div>'
 }
 setReading()
-home()
+restoreLogin()
 </script></html>
 
