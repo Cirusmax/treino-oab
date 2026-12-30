@@ -697,7 +697,7 @@ async function readFile(el){try{openReport(JSON.parse(await el.files[0].text()))
 let session=null,lastFilter=true
 function loginScreen(change=false,warning=''){
  pause()
- show('login',`<div class="narrow stack"><section class="box stack"><h2>${change?'Crie sua senha':'Entrar'}</h2><small>${change?'Confirme sua senha inicial e escolha uma nova com pelo menos 10 caracteres.':'No primeiro acesso, use a senha inicial do seu arquivo individual. Ao entrar como estudante, seus treinos serão sincronizados entre aparelhos. O administrador verá seu histórico de respostas.'}</small><form class=stack onsubmit="login(event,${change})"><label>E-mail<input id=email type=email autocomplete=username required></label><label>${change?'Senha inicial':'Senha'}<input id=password type=password required autocomplete=current-password></label>${change?'<label>Nova senha<input minlength=10 maxlength=72 id=newpass type=password required autocomplete=new-password></label><label>Repita a nova senha<input required id=repeat type=password autocomplete=new-password></label>':''}<label style="display:flex;align-items:center;gap:10px"><input id=remember type=checkbox checked style="margin:0;width:18px;height:18px;flex:none">Manter minha conta de estudante conectada neste navegador</label><small>Desmarque se o aparelho for compartilhado.</small><small id=warn role=alert>${warning}</small><button class=primary id=submit>${change?'Salvar senha e entrar':'Entrar'}</button></form>${btn('Treinar sem conta','home()','plain')}</section></div>`)
+ show('login',`<div class="narrow stack"><section class="box stack"><h2>${change?'Crie sua senha':'Entrar'}</h2><small>${change?'Confirme sua senha inicial e escolha uma nova com pelo menos 10 caracteres.':'No primeiro acesso, use a senha inicial que você recebeu. Ao entrar como estudante, seus treinos serão sincronizados entre aparelhos. O administrador verá seu histórico de respostas.'}</small><form class=stack onsubmit="login(event,${change})"><label>E-mail<input id=email type=email autocomplete=username required></label><label>${change?'Senha inicial':'Senha'}<input id=password type=password required autocomplete=current-password></label>${change?'<label>Nova senha<input minlength=10 maxlength=72 id=newpass type=password required autocomplete=new-password></label><label>Repita a nova senha<input required id=repeat type=password autocomplete=new-password></label>':''}<label style="display:flex;align-items:center;gap:10px"><input id=remember type=checkbox checked style="margin:0;width:18px;height:18px;flex:none">Manter minha conta de estudante conectada neste navegador</label><small>Desmarque se o aparelho for compartilhado.</small><small id=warn role=alert>${warning}</small><button class=primary id=submit>${change?'Salvar senha e entrar':'Entrar'}</button></form>${btn('Treinar sem conta','home()','plain')}</section></div>`)
 }
 function requestTimeout(ms){
  if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')return AbortSignal.timeout(ms)
@@ -971,10 +971,12 @@ function restoreLogin(){
  session.remember=true;keepSession()
  }
  if(session?.profile==='admin')return adminPanel()
+ if(!session)return loginScreen()
  home();queueSync(0)
 }
 
 function accountNav(){
+ if(view==='login'){$('nav').innerHTML='';return}
  if(!demoGuide&&session?.profile!=='admin'&&['home','setup','progress'].includes(view)&&!report)$('app').querySelector('footer')?.insertAdjacentHTML('afterbegin','<div><button id=guideButton class=plain onclick="openGuide()">✧ Rever tutorial</button></div>')
  
  if(session&&view!=='admin')$('app').querySelector('footer')?.insertAdjacentHTML('afterbegin','<small data-sync style="display:block">'+esc(syncLabel)+'</small>')
