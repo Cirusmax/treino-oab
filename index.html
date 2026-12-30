@@ -505,11 +505,11 @@ async function readFile(el){try{openReport(JSON.parse(await el.files[0].text()))
 let session=null,lastFilter=true
 function loginScreen(change=false,warning=''){
  pause()
- show('login',`<div class="narrow stack"><section class="box stack"><h2>${change?'Crie sua senha':'Entrar'}</h2><small>${change?'Confirme sua senha inicial e escolha uma nova com pelo menos 10 caracteres.':'No primeiro acesso, use a senha inicial do seu arquivo individual. Ao entrar como estudante, todo o histórico deste navegador e as próximas respostas serão compartilhados automaticamente com o administrador.'}</small><form class=stack onsubmit="login(event,${change})"><label>E-mail<input id=email type=email autocomplete=username required></label><label>${change?'Senha inicial':'Senha'}<input id=password type=password required autocomplete=current-password></label>${change?'<label>Nova senha<input minlength=10 maxlength=72 id=newpass type=password required autocomplete=new-password></label><label>Repita a nova senha<input required id=repeat type=password autocomplete=new-password></label>':''}<small id=warn role=alert>${warning}</small><button class=primary id=submit>${change?'Salvar senha e entrar':'Entrar'}</button></form>${btn('Treinar sem conta','home()','plain')}</section></div>`)
+ show('login',`<div class="narrow stack"><section class="box stack"><h2>${change?'Crie sua senha':'Entrar'}</h2><small>${change?'Confirme sua senha inicial e escolha uma nova com pelo menos 10 caracteres.':'No primeiro acesso, use a senha inicial do seu arquivo individual. Ao entrar como estudante, todo o histórico deste navegador e as próximas respostas serão compartilhados automaticamente com o administrador.'}</small><form class=stack onsubmit="login(event,${change})"><label>E-mail<input id=email type=email autocomplete=username required></label><label>${change?'Senha inicial':'Senha'}<input id=password type=password required autocomplete=current-password></label>${change?'<label>Nova senha<input minlength=10 maxlength=72 id=newpass type=password required autocomplete=new-password></label><label>Repita a nova senha<input required id=repeat type=password autocomplete=new-password></label>':''}<label style="display:flex;align-items:center;gap:10px"><input id=remember type=checkbox checked style="margin:0;width:18px;height:18px;flex:none">Manter minha conta de estudante conectada neste navegador</label><small>Desmarque se o aparelho for compartilhado.</small><small id=warn role=alert>${warning}</small><button class=primary id=submit>${change?'Salvar senha e entrar':'Entrar'}</button></form>${btn('Treinar sem conta','home()','plain')}</section></div>`)
 }
 async function login(e,change){
  e.preventDefault()
- const email=$('email').value.trim(),password=$('password').value,w=$('warn'),b=$('submit'),next=$('newpass')?.value
+ const remember=$('remember').checked,email=$('email').value.trim(),password=$('password').value,w=$('warn'),b=$('submit'),next=$('newpass')?.value
  if(change&&(password===next||next!==$('repeat').value||new TextEncoder().encode(next).length>72)){w.textContent='Confirme a nova senha. Ela deve ser diferente da inicial e ter até 72 bytes.';return}
  b.disabled=true;w.textContent='Aguarde…'
  let headers={apikey:cloud.key,'Content-Type':'application/json'}
@@ -521,10 +521,10 @@ async function login(e,change){
  let r=await fetch(cloud.url+'/auth/v1/token?grant_type=password',{method:'POST',headers,body:JSON.stringify({email,password:next||password})})
  if(!r.ok){w.textContent=change?'Senha alterada. Volte a Entrar com a nova senha.':r.status===429?'Aguarde alguns minutos antes de tentar outra vez.':'Confira seu e-mail e senha.';return}
  let a=await r.json();if(!b.isConnected)return
- if(a.user.app_metadata.pending_role){loginScreen(true);$('email').value=email;$('password').value=password;$('newpass').focus();return}
+ if(a.user.app_metadata.pending_role){loginScreen(true);$('remember').checked=remember;$('email').value=email;$('password').value=password;$('newpass').focus();return}
  let profile=a.user.app_metadata.study_role
  if(!['admin','aluna'].includes(profile)){w.textContent='Conta sem acesso.';return}
- session={profile,token:a.access_token,refresh:a.refresh_token,expires:a.expires_at*1000,name:a.user.user_metadata.name};report=null;keepSession();queueSync(0)
+ session={profile,remember:profile==='aluna'&&remember,token:a.access_token,refresh:a.refresh_token,expires:a.expires_at*1000,name:a.user.user_metadata.name};report=null;keepSession();queueSync(0)
  if(profile==='admin')return adminPanel()
  home()
  }catch{w.textContent='Não foi possível conectar. Tente novamente.'}finally{b.disabled=false}
@@ -532,9 +532,33 @@ async function login(e,change){
 
 const authKey='reta.oab.auth.v1'
 let running=null,waiting=null,checked=new Map(),revision=-1,syncLabel='',retry=0,adminBusy=false
-function keepSession(){
- try{if(session)sessionStorage.setItem(authKey,JSON.stringify(session));else sessionStorage.removeItem(authKey)}catch{}
+function storedLogin(storage){
+ try{
+ const u=JSON.parse(window[storage].getItem(authKey))
+ if(u&&['aluna','admin'].includes(u.profile)&&typeof u.refresh==='string'&&typeof u.token==='string'&&Number.isFinite(u.expires))return u
+ }catch{}
+ return null
 }
+function keepSession(){
+ try{sessionStorage.removeItem(authKey)}catch{}
+ try{
+ if(session?.profile==='aluna'&&session.remember){
+ localStorage.setItem(authKey,JSON.stringify(session));return
+ }
+ localStorage.removeItem(authKey)
+ }catch{
+ if(session?.remember){session.remember=false;$('msg').textContent='Este navegador não permitiu manter o login após fechar.'}
+ }
+ try{if(session)sessionStorage.setItem(authKey,JSON.stringify(session))}catch{}
+}
+window.addEventListener('storage',e=>{
+ if((e.key===authKey||e.key===null)&&session?.remember){
+ const u=storedLogin('localStorage')
+ if(u?.profile==='aluna'&&u.remember){Object.assign(session,u);return}
+ session=null;checked.clear();clearTimeout(waiting);setStatus('Sessão encerrada')
+ if(view!=='train')$('nav').lastElementChild.outerHTML=btn('Entrar','loginScreen()')
+ }
+})
 function setStatus(s){
  syncLabel=s
  for(let el of document.querySelectorAll('[data-sync]'))el.textContent=s
@@ -550,13 +574,26 @@ function expired(u){
 }
 async function cloudRequest(u,path,body){
  if(session!==u)throw Error()
- if(Date.now()>u.expires-60000){
+ async function renew(){
+ if(session!==u)throw Error()
+ if(u.remember){
+ const cached=storedLogin('localStorage')
+ if(!cached||cached.profile!=='aluna'||!cached.remember){expired(u);throw Error()}
+ if(cached.refresh!==u.refresh)Object.assign(u,cached)
+ }
+ if(Date.now()<=u.expires-60000)return
+ 
  let r=await fetch(cloud.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:cloud.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:u.refresh}),signal:AbortSignal.timeout(15000)})
  if(!r.ok){if([400,401,403].includes(r.status))expired(u);throw Error()}
  let a=await r.json()
  if(session!==u)throw Error()
  Object.assign(u,{token:a.access_token,refresh:a.refresh_token,expires:a.expires_at*1000});keepSession()
  }
+ if(Date.now()>u.expires-60000){
+ if(u.remember&&navigator.locks)await navigator.locks.request(authKey,renew)
+ else await renew()
+ }
+ if(session!==u)throw Error()
  let r=await fetch(cloud.url+'/rest/v1/'+path,{headers:{apikey:cloud.key,Authorization:'Bearer '+u.token,'Content-Type':'application/json'},method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(15000),keepalive:!!body&&JSON.stringify(body).length<40000})
  if(r.status===401)expired(u)
  if(!r.ok||session!==u)throw Error()
@@ -612,7 +649,13 @@ window.addEventListener('pagehide',sendPending)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)sendPending();else reconnect()})
 setInterval(()=>{if(!document.hidden&&session?.profile==='admin')adminPanel(false)},15000)
 function restoreLogin(){
- try{session=JSON.parse(sessionStorage.getItem(authKey)||'null')}catch{}
+ session=storedLogin('sessionStorage')
+ if(!session){
+ let saved=storedLogin('localStorage')
+ if(saved?.profile==='aluna'&&saved.remember)session=saved
+ }else if(session.profile==='aluna'&&session.remember===undefined){
+ session.remember=true;keepSession()
+ }
  if(session?.profile==='admin')return adminPanel()
  home();queueSync(0)
 }
